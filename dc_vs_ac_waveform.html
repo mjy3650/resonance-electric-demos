@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DC vs AC 파형 비교</title>
+<style>
+  body {
+    margin: 0;
+    padding: 20px;
+    background: #ffffff;
+    font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    max-width: 800px;
+    margin: 0 auto;
+  }
+  .label-row {
+    display: flex;
+    gap: 24px;
+    padding: 12px 0 0 0;
+    max-width: 800px;
+    margin: 0 auto;
+    flex-wrap: wrap;
+  }
+  .label {
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #333;
+  }
+  .dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  h2 {
+    text-align: center;
+    font-size: 18px;
+    color: #222;
+    margin-bottom: 16px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  }
+</style>
+</head>
+<body>
+
+<h2>DC(직류) vs AC(교류) — 전압 파형 비교</h2>
+<canvas id="c" height="300"></canvas>
+<div class="label-row">
+  <div class="label">
+    <div class="dot" style="background:#1D9E75"></div>
+    DC 12V — 방향 고정, 전압 일정 (평탄한 직선)
+  </div>
+  <div class="label">
+    <div class="dot" style="background:#7F77DD"></div>
+    AC 120V — 초당 60회 방향 전환 (60Hz 사인파)
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let t = 0, animId;
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const W = Math.min(rect.width - 40, 800);
+  canvas.width = W;
+  canvas.height = 300;
+}
+
+function draw() {
+  const W = canvas.width;
+  const H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const midDC = H * 0.25;
+  const midAC = H * 0.72;
+  const ampAC = H * 0.18;
+
+  const xStart = 60;
+  const xEnd = W - 20;
+
+  // ── 배경 구분선 ──
+  ctx.strokeStyle = 'rgba(0,0,0,0.06)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(xStart, midDC); ctx.lineTo(xEnd, midDC); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(xStart, midAC); ctx.lineTo(xEnd, midAC); ctx.stroke();
+
+  // ── 레이블: DC / AC ──
+  ctx.font = 'bold 14px -apple-system, Apple SD Gothic Neo, sans-serif';
+  ctx.fillStyle = '#085041';
+  ctx.fillText('DC', 8, midDC + 5);
+  ctx.fillStyle = '#534AB7';
+  ctx.fillText('AC', 8, midAC + 5);
+
+  // ── 전압 축 레이블 ──
+  ctx.font = '12px -apple-system, Apple SD Gothic Neo, sans-serif';
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.textAlign = 'right';
+  ctx.fillText('+12V', xStart - 4, midDC - ampAC + 4);
+  ctx.fillText('0V', xStart - 4, midDC + 14);
+  ctx.fillText('+Peak', xStart - 4, midAC - ampAC + 4);
+  ctx.fillText('0V', xStart - 4, midAC + 14);
+  ctx.fillText('−Peak', xStart - 4, midAC + ampAC + 14);
+  ctx.textAlign = 'left';
+
+  const steps = Math.floor(xEnd - xStart);
+
+  // ── DC 직선 ──
+  const dcY = midDC - 28;
+  ctx.beginPath();
+  ctx.strokeStyle = '#1D9E75';
+  ctx.lineWidth = 2.5;
+  ctx.moveTo(xStart, dcY);
+  ctx.lineTo(xEnd, dcY);
+  ctx.stroke();
+
+  // DC 방향 화살표 (오른쪽으로 이동하는 애니메이션)
+  ctx.fillStyle = '#1D9E75';
+  const spacing = 80;
+  const offset = (t * 60) % spacing;
+  for (let x = xStart + offset; x < xEnd - 10; x += spacing) {
+    drawArrow(ctx, x, dcY, 1);
+  }
+
+  // ── AC 사인파 ──
+  ctx.beginPath();
+  ctx.strokeStyle = '#7F77DD';
+  ctx.lineWidth = 2.5;
+  for (let i = 0; i <= steps; i++) {
+    const x = xStart + i;
+    const phase = (i / steps) * Math.PI * 4 + t * 2;
+    const y = midAC - Math.sin(phase) * ampAC;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // AC 방향 화살표 (사인파 방향에 따라)
+  ctx.fillStyle = '#7F77DD';
+  for (let x = xStart + 30; x < xEnd - 20; x += spacing) {
+    const i = x - xStart;
+    const phase = (i / steps) * Math.PI * 4 + t * 2;
+    const y = midAC - Math.sin(phase) * ampAC;
+    const slope = Math.cos(phase);
+    const dir = slope >= 0 ? 1 : -1;
+    drawArrowDiag(ctx, x, y, dir);
+  }
+
+  // ── 1주기 표시 ──
+  const cycleW = (xEnd - xStart) / 2;
+  ctx.strokeStyle = 'rgba(127,119,221,0.35)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(xStart + 10, midAC - ampAC - 20);
+  ctx.lineTo(xStart + 10 + cycleW, midAC - ampAC - 20);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(127,119,221,0.75)';
+  ctx.font = '11px -apple-system, Apple SD Gothic Neo, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('← 1주기 (1/60초) →', xStart + cycleW / 2, midAC - ampAC - 24);
+  ctx.textAlign = 'left';
+
+  t += 0.03;
+  animId = requestAnimationFrame(draw);
+}
+
+function drawArrow(ctx, x, y, dir) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - 5);
+  ctx.lineTo(x + 10 * dir, y);
+  ctx.lineTo(x, y + 5);
+  ctx.fill();
+}
+
+function drawArrowDiag(ctx, x, y, dir) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - 5 * dir);
+  ctx.lineTo(x + 10 * dir, y);
+  ctx.lineTo(x, y + 5 * dir);
+  ctx.fill();
+}
+
+window.addEventListener('resize', () => {
+  cancelAnimationFrame(animId);
+  resize();
+  draw();
+});
+
+resize();
+draw();
+</script>
+</body>
+</html>
